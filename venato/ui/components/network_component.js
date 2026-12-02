@@ -1,6 +1,6 @@
 // Network: a web of the people the user knows, as a tree with cross-links.
 //
-// Python passes { people: [{id, name, description, worksFor, groupId}],
+// Python passes { people: [{id, name, description, worksFor, groupId, role, email, linkedin}],
 //                 links: [{a, b, reason}], groups: [{id, name, colour, parent_id}] }.
 //
 // The tree: "You" in the middle -> a circle per group -> circles for its
@@ -383,7 +383,10 @@ class Web {
       <button class="nw-close" title="Close">×</button>
       <div class="nw-name">${esc(p.name)}</div>
       ${this.chip(p.groupId)}
+      ${p.role ? `<div class="nw-row"><span>Role</span>${esc(p.role)}</div>` : ""}
       ${p.worksFor ? `<div class="nw-row"><span>Works for</span>${esc(p.worksFor)}</div>` : ""}
+      ${p.email ? `<div class="nw-row"><span>Email</span><a href="mailto:${esc(p.email)}">${esc(p.email)}</a></div>` : ""}
+      ${p.linkedin ? `<div class="nw-row"><span>LinkedIn</span><a href="${esc(p.linkedin)}" target="_blank" rel="noopener">Profile ↗</a></div>` : ""}
       ${p.description ? `<p class="nw-desc">${esc(p.description)}</p>` : ""}
       ${this.metHtml(p)}
       <div class="nw-sub">Connections (${links.length})</div>

@@ -64,6 +64,10 @@ def _migrate(conn):
     store._add_column(conn, "net_groups", "parent_id", "TEXT")       # sub-groups came later
     # The timetable block or calendar event a meeting was logged from (meetings below); NULL = typed in.
     store._add_column(conn, "net_interactions", "source", "TEXT")
+    # Contact details (typed, or imported from LinkedIn / an email contacts export: network_import.py).
+    store._add_column(conn, "net_people", "email", "TEXT")
+    store._add_column(conn, "net_people", "linkedin", "TEXT")      # their LinkedIn profile URL
+    store._add_column(conn, "net_people", "role", "TEXT")          # their job title / position
     if conn.execute("SELECT COUNT(*) FROM net_groups").fetchone()[0] == 0:
         conn.executemany("INSERT INTO net_groups (id, name, colour, ord) VALUES (?, ?, ?, ?)",
                          [(gid, name, colour, i) for i, (gid, name, colour) in enumerate(DEFAULT_NET_GROUPS)])
@@ -73,7 +77,8 @@ def _migrate(conn):
 # Store: people, groups, links, interactions
 # ---------------------------------------------------------------------------
 
-PERSON_COLS = ("id", "name", "description", "works_for", "group_id", "created_at")
+PERSON_COLS = ("id", "name", "description", "works_for", "group_id", "created_at", "email", "linkedin", "role")
+CONTACT = ("email", "linkedin", "role")      # contact details: add_person / update_person take them as keywords
 
 
 def net_groups():
@@ -203,23 +208,36 @@ def _person_fields(name=None, description=None, works_for=None):
     return out
 
 
-def add_person(name, description=None, works_for=None, group_id=None, person_id=None):
-    """Add someone to the network; returns them."""
+def _contact(details):
+    """email / linkedin / role keywords, tidied ("" or None clears)."""
+    out = {}
+    for k, v in details.items():
+        if k not in CONTACT:
+            raise TypeError(f"Unknown person field: {k}")
+        v = str(v or "").strip() or None
+        out[k] = v.lower() if k == "email" and v else v
+    return out
+
+
+def add_person(name, description=None, works_for=None, group_id=None, person_id=None, **contact):
+    """Add someone to the network (contact: email, linkedin, role); returns them."""
     fields = _person_fields(name, description, works_for)
+    extra = _contact(contact)
     person_id = person_id or uuid.uuid4().hex
     with store.db() as conn:
-        conn.execute(f"INSERT INTO net_people ({', '.join(PERSON_COLS)}) VALUES (?, ?, ?, ?, ?, ?)",
+        conn.execute(f"INSERT INTO net_people ({', '.join(PERSON_COLS)}) VALUES ({', '.join('?' * len(PERSON_COLS))})",
                      (person_id, fields["name"], fields.get("description"), fields.get("works_for"), group_id,
-                      store.stamp()))
+                      store.stamp(), *(extra.get(k) for k in CONTACT)))
     return get_person(person_id)
 
 
 KEEP_GROUP = NO_CHANGE
 
 
-def update_person(person_id, name=None, description=None, works_for=None, group_id=KEEP_GROUP):
-    """Change any of name, description, works_for (None = leave as is; "" = clear) and group (None = no group)."""
-    fields = _person_fields(name, description, works_for)
+def update_person(person_id, name=None, description=None, works_for=None, group_id=KEEP_GROUP, **contact):
+    """Change any of name, description, works_for (None = leave as is; "" = clear), group (None = no group)
+    and contact details (email, linkedin, role: as given; "" clears)."""
+    fields = _person_fields(name, description, works_for) | _contact(contact)
     if group_id is not KEEP_GROUP:
         fields["group_id"] = group_id
     if fields:
@@ -338,7 +356,9 @@ def _group_id(name):
 
 def describe_person(p):
     bits = [group_path(p["group_id"]) if p["group_id"] else None,
-            f"works for {p['works_for']}" if p["works_for"] else None]
+            p.get("role"),
+            f"works for {p['works_for']}" if p["works_for"] else None,
+            p.get("email")]
     bits = [b for b in bits if b]
     return p["name"] + (f" ({', '.join(bits)})" if bits else "")
 
