@@ -60,15 +60,23 @@ def _below(group_id):
 # ---------------------------------------------------------------------------
 
 def _person_form(key, p=None, group=None):
-    """Name, works for, group, description. Returns them, or None until a name is given."""
+    """Name, works for, role, email, LinkedIn, group, description. Returns ((name, description, works_for,
+    group), contact details), or None until a name is given."""
     a, b = st.columns(2)
     name = a.text_input("Name", p["name"] if p else "", key=f"{key}_name")
     works_for = b.text_input("Works for", (p["works_for"] or "") if p else "", key=f"{key}_works",
                              placeholder="Company, university, team…")
+    a, b, c = st.columns(3)
+    contact = {
+        "role": a.text_input("Role", (p.get("role") or "") if p else "", key=f"{key}_role", placeholder="e.g. Analyst"),
+        "email": b.text_input("Email", (p.get("email") or "") if p else "", key=f"{key}_email"),
+        "linkedin": c.text_input("LinkedIn", (p.get("linkedin") or "") if p else "", key=f"{key}_li",
+                                 placeholder="linkedin.com/in/…"),
+    }
     gid = _group_picker("Group", f"{key}_group", p["group_id"] if p else group)
     description = st.text_area("Description", (p["description"] or "") if p else "", key=f"{key}_desc",
                                placeholder="Who they are, how you know them…", height=80)
-    return (name, description, works_for, gid) if name.strip() else None
+    return ((name, description, works_for, gid), contact) if name.strip() else None
 
 
 @st.dialog("Add someone")
@@ -78,8 +86,65 @@ def _new_person_dialog(group=None):
         if not values:
             st.error("Give them a name.")
         else:
-            net.add_person(*values)
+            net.add_person(*values[0], **values[1])
             st.rerun()
+
+
+IMPORT_HELP = """**Where to get the file**
+- **LinkedIn:** linkedin.com → Me → Settings & Privacy → Data privacy → *Get a copy of your data* → tick
+  **Connections** → Request archive. LinkedIn emails you a link (usually within minutes); upload the
+  **Connections.csv** inside. LinkedIn only includes a connection's email if they allow it.
+- **Gmail:** contacts.google.com → Export → *Google CSV*.
+- **Outlook:** outlook.com → People → Manage contacts → *Export contacts* (CSV).
+- **iPhone / Mac:** Contacts → select all → File → Export → *Export vCard* (.vcf).
+- **Everyone you've emailed:** takeout.google.com → only **Mail** → the **.mbox** file (big inboxes take a while)."""
+
+
+@st.dialog("Import people", width="large")
+def _import_dialog():
+    """LinkedIn connections and email contacts into the network (network_import.py)."""
+    from venato.blocks import network_import as imp
+    st.caption("Bring in the people you're connected with on LinkedIn and the people in your email, with their "
+               "email address, company, role and LinkedIn link. Someone already in your network is matched (same "
+               "email, LinkedIn link or name) and only gets what's missing filled in; nothing is overwritten.")
+    with st.expander("Where to get the file", icon=":material/help:"):
+        st.markdown(IMPORT_HELP)
+    files = st.file_uploader("LinkedIn Connections.csv, a contacts .csv / .vcf, or a mail .mbox",
+                             type=["csv", "vcf", "mbox"], accept_multiple_files=True, key="net_imp_files")
+    if not files:
+        return
+    rows, problems = [], []
+    for f in files:
+        try:
+            rows += imp.parse_file(f.name, f.getvalue())
+        except imp.ImportError_ as e:
+            problems.append(f"{f.name}: {e}")
+    for p in problems:
+        st.error(p, icon=":material/error:")
+    if not rows:
+        return
+    plan = imp.plan_import(rows)
+    st.markdown(f"**{len(plan['new'])} new**, {len(plan['update'])} to fill in, {plan['same']} already up to date.")
+    if plan["new"]:
+        st.dataframe([{"Name": r["name"], "Email": r["email"] or "", "Company": r["company"] or "",
+                       "Role": r["role"] or ""} for r in plan["new"]],
+                     hide_index=True, width="stretch", height=min(300, 38 + 35 * len(plan["new"])))
+    if plan["update"]:
+        with st.expander(f"Filled in for {len(plan['update'])} already in your network"):
+            for person, fills in plan["update"]:
+                st.markdown(f"- **{person['name']}**: " + ", ".join(f"{k.replace('works_for', 'works for')} "
+                                                                    f"{v}" for k, v in fills.items()))
+    if not plan["new"] and not plan["update"]:
+        st.caption("Nothing to add.")
+        return
+    gid = _group_picker("Put the new people in", "net_imp_group",
+                        net.find_net_group("Work") if any(r["source"] == "linkedin" for r in plan["new"]) else None)
+    if st.button("Import", type="primary", icon=":material/download:", key="net_imp_go"):
+        undo.checkpoint("Imported people into the network")
+        added, updated = imp.import_people(rows, gid)
+        st.session_state.pop("net_imp_files", None)
+        st.toast(f"Added {added} and filled in {updated}.", icon=":material/check_circle:")
+        st.rerun()
 
 
 @st.dialog("Edit person", width="medium")
@@ -93,7 +158,7 @@ def _person_dialog(person_id):
         if not values:
             st.error("They need a name.")
         else:
-            net.update_person(person_id, *values)
+            net.update_person(person_id, *values[0], **values[1])
             st.rerun()
 
     st.markdown("**Connections**")
@@ -198,12 +263,15 @@ def _group_dialog(group_id):
 # ---------------------------------------------------------------------------
 
 def render_page():
-    head, add_person, add_group = st.columns([4, 1, 1], vertical_alignment="bottom")
+    head, add_person, add_group, import_ = st.columns([4, 1, 1, 1], vertical_alignment="bottom")
     head.header("Network", anchor=False)
     if add_person.button("Add someone", icon=":material/person_add:", width="stretch"):
         _new_person_dialog()
     if add_group.button("Add group", icon=":material/workspaces:", width="stretch"):
         _new_group_dialog()
+    if import_.button("Import", icon=":material/download:", width="stretch", key="net_import",
+                      help="From LinkedIn or your email"):
+        _import_dialog()
     st.caption("Add people and groups with the buttons above"
                + (", or tell Venato (\"add Physics Society inside Northfield\", \"Sam is in Physics Society and knows Alex\")"
                   if store.ai_enabled() else "")
@@ -211,7 +279,8 @@ def render_page():
 
     data = {
         "people": [{"id": p["id"], "name": p["name"], "description": p["description"],
-                    "worksFor": p["works_for"], "groupId": p["group_id"],
+                    "worksFor": p["works_for"], "groupId": p["group_id"], "role": p["role"],
+                    "email": p["email"], "linkedin": p["linkedin"],
                     "recent": net.interactions_of(p["id"], limit=3)} for p in net.net_people()],
         "today": store.local_today().isoformat(),
         "ai": store.ai_enabled(),
