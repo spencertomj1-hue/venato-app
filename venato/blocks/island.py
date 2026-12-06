@@ -19,7 +19,7 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-from venato import store
+from venato import cache, store
 from venato.blocks import Block, Widget
 
 CATALOGUE = json.loads((Path(__file__).resolve().parents[1] / "ui" / "components" / "island_catalogue.json")
@@ -50,10 +50,16 @@ CREATE TABLE IF NOT EXISTS island_items (
 # --- What you did (read from the rest of Venato) ---
 
 def stats(today=None):
+    """Remembered until the data changes (Home's tile and every chat message ask for it); see _stats."""
+    return _stats_cached((today or store.local_today()).isoformat())
+
+
+def _stats(today_iso):
     """The numbers the island grows from: {confirmedDays, habitTicks, focusMinutes, todosDone, studyHours,
     weeksReviewed, week: {confirmed, missed, distractedHours, followedPct}} (all time, and this week)."""
+    from datetime import date
     from venato import pace, review
-    today = today or store.local_today()
+    today = date.fromisoformat(today_iso)
     first_ever = "2000-01-01"
     confirmed = set(store.confirmed_days(first_ever, today))
     with store.db() as conn:
@@ -79,6 +85,9 @@ def stats(today=None):
                  "distractedHours": hours(this_week, ("distract",)),
                  "followedPct": review.summary(week_first)["followed_pct"]},
     }
+
+
+_stats_cached = cache.cached(_stats)
 
 
 def earned(s):
