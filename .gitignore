@@ -55,3 +55,6 @@ htmlcov/
 .mypy_cache/
 *.egg-info/
 Thumbs.db
+
+# Sky Island build tooling (the built files are committed)
+tools/island/node_modules/

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "earn": {
+    "confirm_day": 10,
+    "habit_tick": 3,
+    "focus_15min": 1,
+    "todo_done": 2,
+    "study_hour": 2,
+    "week_reviewed": 15
+  },
+  "items": [
+    {"key": "flowers",  "name": "Flower patch",   "cost": 10,  "blurb": "A splash of colour."},
+    {"key": "lantern",  "name": "Lantern",        "cost": 15,  "blurb": "Glows at night."},
+    {"key": "bench",    "name": "Bench",          "cost": 20,  "blurb": "Somewhere to sit and think."},
+    {"key": "tree",     "name": "Blossom tree",   "cost": 25,  "blurb": "Grows a little each week."},
+    {"key": "mushroom", "name": "Mushroom house", "cost": 40,  "blurb": "Tiny, round and cosy."},
+    {"key": "pond",     "name": "Fishing pond",   "cost": 45,  "blurb": "Your animal fishes here when you focus."},
+    {"key": "cottage",  "name": "Cottage",        "cost": 80,  "blurb": "A home on your island."},
+    {"key": "windmill", "name": "Windmill",       "cost": 100, "blurb": "Turns faster the more you follow your plan."}
+  ],
+  "wear": [
+    {"key": "none",   "name": "Nothing",       "cost": 0},
+    {"key": "scarf",  "name": "Scarf",         "cost": 10},
+    {"key": "beanie", "name": "Beanie",        "cost": 15},
+    {"key": "crown",  "name": "Flower crown",  "cost": 20},
+    {"key": "straw",  "name": "Straw hat",     "cost": 20},
+    {"key": "specs",  "name": "Round glasses", "cost": 15}
+  ],
+  "species": ["cat", "fox", "bunny", "bear", "sloth", "frog", "owl", "panda"],
+  "colours": ["#F4E3C9", "#F2B880", "#C9A27E", "#E8E2D8", "#B8C9A3", "#C7B9E0", "#F5C6CF", "#9C8C7C"],
+  "gifts": [
+    {"at_days": 3,  "item": "flowers", "text": "Three days confirmed! The island grew a flower patch for you."},
+    {"at_days": 7,  "item": "tree",    "text": "A whole week confirmed. A blossom tree has sprouted."},
+    {"at_days": 14, "item": "lantern", "text": "Two weeks! A lantern appeared to light your way."}
+  ]
+}

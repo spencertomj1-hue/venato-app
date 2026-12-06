@@ -181,6 +181,7 @@ def test_settings_page_has_the_switches(blank_store):
 def test_nothing_user_facing_mentions_old_scores():
     root = Path(__file__).resolve().parents[1] / "venato"
     skip = {"schema.py", "journal.py", "history.py"}                  # the old column names, in comments and SQL
+    skip.add("island_component.js")                                   # built: three.js bundled in (tools/island)
     for f in list(root.rglob("*.py")) + list(root.rglob("*.js")) + list(root.rglob("*.css")) + [root.parent / "app.py"]:
         if f.name in skip:
             continue

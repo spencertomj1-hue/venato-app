@@ -1,0 +1,8 @@
+{
+  "name": "venato-island",
+  "private": true,
+  "description": "Builds the Sky Island (3D) for Venato and a standalone demo page. The built files are committed, so running Venato needs no Node.",
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "esbuild": "0.25.12", "three": "0.187.0" }
+}
