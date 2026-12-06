@@ -115,7 +115,11 @@ export class Panels {
       else send({ wear: k });
     }));
     const input = this.body.querySelector(".si-input");
-    this.body.querySelector("[data-name]").onclick = () => send({ name: input.value.trim().slice(0, 20) });
+    // Typing a new name replaces the old one. After the tap, so Safari doesn't move the cursor back (iOS needs setSelectionRange).
+    input.onfocus = () => setTimeout(() => input.setSelectionRange(0, input.value.length), 0);
+    const save = () => send({ name: input.value.trim().slice(0, 20) });
+    this.body.querySelector("[data-name]").onclick = save;
+    input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); input.blur(); save(); } };   // the phone keyboard's Done/Go
   }
 
   _theme(s) {
@@ -176,7 +180,9 @@ export const CSS = `
 .si-body { overflow-y: auto; padding: 14px 16px 18px; width: 100%; }
 .si-body h3 { margin: 0 0 4px; font-size: 20px; } .si-body h4 { margin: 14px 0 6px; font-size: 14px; }
 .si-sub { font-size: 13px; opacity: .8; margin: 0 0 8px; }
-.si-close { position: absolute; top: 6px; right: 8px; border: none; background: none; font-size: 22px; color: #6B4A35; cursor: pointer; z-index: 1; }
+.si-close { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border-radius: 50%; border: 2px solid #6B4A35;
+  background: #FFF8EE; font-size: 20px; line-height: 1; color: #6B4A35; cursor: pointer; z-index: 2; box-shadow: 0 2px 0 #6B4A3540; }
+.si-body { padding-right: 48px !important; }        /* the close button has its own lane: nothing scrolls under it */
 .si-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .si-small { grid-template-columns: repeat(3, 1fr); } .si-two { grid-template-columns: 1fr 1fr; }
 .si-card { font: inherit; text-align: left; background: #FFFFFF; border: 2px solid #D9C3AC; border-radius: 14px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; color: #4A3428; }
 .si-card b { font-size: 14px; } .si-card span { font-size: 12px; opacity: .75; } .si-card em { font-style: normal; font-size: 12px; font-weight: 700; color: #B7862A; }
