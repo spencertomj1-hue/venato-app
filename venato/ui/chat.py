@@ -53,6 +53,14 @@ def _say(role, text):
     st.session_state["chat_messages"].append({"role": role, "text": text})
 
 
+def _safety(text):
+    """Anything that sounds like a crisis gets UK help numbers straight away, before Claude answers (and even if
+    Claude isn't set up). Always on, whether or not the Buddy block is."""
+    from venato.blocks import buddy
+    if buddy.is_crisis(text):
+        _say("assistant", buddy.CRISIS_TEXT)
+
+
 # ---------------------------------------------------------------------------
 # Component callbacks (run before the page, at the start of the rerun)
 # ---------------------------------------------------------------------------
@@ -63,6 +71,7 @@ def _on_send():
     if not text or st.session_state["chat_busy"]:
         return
     _say("user", text)
+    _safety(text)
     st.session_state["chat_queue"] = text
     st.session_state["chat_busy"] = "thinking"
     st.session_state["chat_error"] = None
@@ -75,6 +84,7 @@ def ask(text):
     if st.session_state["chat_busy"]:
         return
     _say("user", text)
+    _safety(text)
     st.session_state["chat_queue"] = text
     st.session_state["chat_busy"] = "thinking"
     st.session_state["chat_error"] = None

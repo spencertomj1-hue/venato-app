@@ -108,13 +108,26 @@ def goal_nudges(now, sent):
         return []
 
 
+def buddy_nudges(now, sent):
+    """[(key, title, body)]: the Buddy block's kind reminders (its own daily limit and quiet hours)."""
+    try:
+        from venato import blocks
+        if not blocks.is_on("buddy"):
+            return []
+        from venato.blocks import buddy
+        return buddy.nudges(now, sent)
+    except Exception:                          # never stops the other reminders
+        log.exception("Buddy nudge check failed")
+        return []
+
+
 def check(sent, now=None):
     """Announce whatever is due; returns what was sent."""
     on, minutes = settings()
     if not on:
         return []
     now = now or store.local_now()
-    out = due(now, minutes, sent) + due_deadlines(now, sent) + goal_nudges(now, sent)
+    out = due(now, minutes, sent) + due_deadlines(now, sent) + goal_nudges(now, sent) + buddy_nudges(now, sent)
     for key, title, body in out:
         sent.add(key)
         system.notify(title, body)
