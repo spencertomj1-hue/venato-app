@@ -62,6 +62,9 @@ TYPES = {
           "blocks": ["timetable", "focus"]},
 }
 
+# The animal each type suggests for Sky Island (a suggestion only: the user picks whoever feels like them).
+TYPE_ANIMAL = {"A": "bear", "D": "owl", "I": "fox", "E": "sloth"}
+
 PACE_TIPS = {True: "You work in sprints: try 50-minute Focus sessions with long breaks, and plan sprints before deadlines.",
              False: "You like steady blocks: keep the same study hours each day, and let Focus fill a daily aim."}
 PEOPLE_TIPS = {True: "Others keep you going: share your type with your team, and book work sessions with people in the Network.",

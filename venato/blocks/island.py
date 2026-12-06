@@ -132,7 +132,15 @@ def game(today=None):
     if message:
         _save(g)
     return {"stats": s, "credits": earned(s) - g["spent"], "theme": g["theme"], "animal": g["animal"],
-            "items": {str(k): v for k, v in g["items"].items()}, "owned": g["owned"], "message": message}
+            "items": {str(k): v for k, v in g["items"].items()}, "owned": g["owned"], "message": message,
+            "suggested": suggested_animal()}
+
+
+def suggested_animal():
+    """{"type", "species"} from the Planner type quiz when it's been taken (a suggestion for My animal), or None."""
+    from venato.blocks import planner_type as pt
+    r = pt.latest()
+    return {"type": pt.TYPES[r["type"]]["name"], "species": pt.TYPE_ANIMAL[r["type"]]} if r else None
 
 
 def act(action, today=None):

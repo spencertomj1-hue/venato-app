@@ -105,3 +105,11 @@ def test_the_page_draws(isl):
     goto(at, "Sky Island")
     assert not at.exception, at.exception
     assert any("Sky Island" in h.value for h in at.header)
+
+
+def test_planner_type_suggests_an_animal(isl):
+    from venato.blocks import planner_type as pt
+    assert isl.game()["suggested"] is None
+    pt.save_result([5, 5, 1, 1, 1, 5, 5, 5, 1, 5, 5, 1])                     # a Dreamer
+    assert isl.game()["suggested"] == {"type": "Dreamer", "species": "owl"}
+    assert isl.game()["animal"]["species"] == "cat"                          # only a suggestion

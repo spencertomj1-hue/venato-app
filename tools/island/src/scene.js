@@ -83,7 +83,8 @@ export class Island {
   resize() {
     const w = this.root.clientWidth || 600, h = this.root.clientHeight || 500;
     this.renderer.setSize(w, h, false);
-    const view = Math.max(4.6, (this.radius || 3) * 1.2), aspect = w / h;
+    const aspect = w / h, r = this.radius || 3;
+    const view = Math.max(4.6, r * 1.2, (r * 1.45) / aspect);       // narrow screens (phones): fit the width
     Object.assign(this.camera, { left: -view * aspect, right: view * aspect, top: view, bottom: -view });
     this.camera.updateProjectionMatrix();
   }

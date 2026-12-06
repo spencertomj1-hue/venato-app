@@ -95,9 +95,10 @@ export class Panels {
 
   _animal(s) {
     const a = s.animal, owned = new Set(s.owned || []);
-    this.body.innerHTML = `<h3>My animal</h3><p class="si-sub">Which animal feels most like you this term? You can change any time.</p>
+    const tip = s.suggested ? `<p class="si-tip">Your planner type (${esc(s.suggested.type)}) suggests a <b>${esc(SPECIES_NAMES[s.suggested.species])}</b>, but pick whoever feels like you.</p>` : "";
+    this.body.innerHTML = `<h3>My animal</h3><p class="si-sub">Which animal feels most like you this term? You can change any time.</p>${tip}
       <div class="si-grid si-small">${CATALOGUE.species.map((sp) => `
-        <button class="si-card ${a.species === sp ? "on" : ""}" data-sp="${sp}"><b>${SPECIES_NAMES[sp]}</b><span>${SPECIES_FEEL[sp]}</span></button>`).join("")}</div>
+        <button class="si-card ${a.species === sp ? "on" : ""}" data-sp="${sp}"><b>${SPECIES_NAMES[sp]}${s.suggested?.species === sp ? " ✦" : ""}</b><span>${SPECIES_FEEL[sp]}</span></button>`).join("")}</div>
       <h4>Colour</h4><div class="si-swatches">${CATALOGUE.colours.map((c) => `<button class="si-sw ${a.colour === c ? "on" : ""}" style="background:${c}" data-col="${c}" aria-label="${c}"></button>`).join("")}</div>
       <h4>Something to wear</h4><div class="si-grid si-small">${CATALOGUE.wear.map((w) => {
         const have = w.cost === 0 || owned.has(w.key);
@@ -185,11 +186,14 @@ export const CSS = `
 .si-row { display: flex; gap: 8px; } .si-input { flex: 1; font: inherit; border: 2px solid #D9C3AC; border-radius: 12px; padding: 6px 10px; color: #4A3428; background: #fff; }
 .si-earn { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .si-danger { background: #FFD9D2; }
+.si-tip { font-size: 13px; background: #FFE9C7; border-radius: 10px; padding: 6px 10px; margin: 0 0 8px; }
 .si-bubble { position: absolute; transform: translate(-50%, -100%); background: #FFF8EE; border: 2px solid #6B4A35; border-radius: 14px; padding: 7px 11px;
   font-size: 13px; font-weight: 600; max-width: 230px; text-align: center; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .si-bubble.on { opacity: 1; }
 .si-bubble::after { content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%) rotate(45deg); width: 10px; height: 10px; background: #FFF8EE; border-right: 2px solid #6B4A35; border-bottom: 2px solid #6B4A35; }
 .si-toast { position: absolute; left: 50%; bottom: 56px; transform: translate(-50%, 20px); background: #FFE9C7; border: 2px solid #6B4A35; border-radius: 14px; padding: 8px 14px; font-weight: 700; font-size: 14px; opacity: 0; transition: all .3s; pointer-events: none; max-width: 80%; text-align: center; }
 .si-toast.on { opacity: 1; transform: translate(-50%, 0); }
-@media (max-width: 560px) { .si-buttons { margin-left: 0; } .si-status { font-size: 11px; right: 12px; } .si-small { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .si-top { gap: 5px; } .si-chip { font-size: 12px; padding: 3px 9px; } .si-buttons { margin-left: 0; gap: 4px; }
+  .si-buttons button { font-size: 12px; padding: 4px 9px; } .si-status { font-size: 11px; right: 12px; } .si-small { grid-template-columns: 1fr 1fr; }
+  .si-sheet { top: 96px; } }
 `;
