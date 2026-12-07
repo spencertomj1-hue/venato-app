@@ -1,7 +1,8 @@
 """
-The Habit builder page: each habit with who it makes you, its cue, its two-minute version and the goal it
-moves; a tick for today; a kind nudge when it slips. Then a new habit, the weekly check and a partner code.
-Home's tile lists today's habits with a tick each.
+The Habit builder page: "Add a habit" and "Taking a break?" first (so they come first for keyboards and on
+phones), then each habit with who it makes you, its cue, its small version and the goal it moves; one kind
+nudge with what to do about it; a "Mark as done" button. Then the weekly check (it acts), archived habits and
+an optional partner code. Home's tile lists today's habits with a done button each.
 """
 
 from datetime import timedelta
@@ -12,15 +13,70 @@ from venato import store
 from venato.blocks import habit_builder as hb
 from venato.ui import kit
 
-GREEN = "#15803D"
+HOW_OFTEN = {7: "Every day", 5: "5 times a week", 3: "3 times a week", 1: "Once a week"}
+CAPTION = ("Keep each habit small and tie it to something you already do. "
+           "Missed a day? That's normal. Today is a fresh go.")
 
 
-def _tick_button(r, key):
+def _flash(text):
+    st.session_state["hb_flash"] = text
+
+
+def _show_flash():
+    text = st.session_state.pop("hb_flash", None)
+    if text:
+        st.success(text, icon=":material/check:")
+
+
+def _done_button(r, key, label=None):
+    """Done today: a calm button that says what it does, and how to undo (not colour alone)."""
     done = r["status"]["done_today"]
-    if st.button("Done today" if done else "Tick today", key=key, type="secondary" if done else "primary",
-                 icon=":material/check_circle:" if done else ":material/radio_button_unchecked:"):
+    text = label or ("Done today (tap to undo)" if done else "Mark as done")
+    if st.button(text, key=key, type="secondary" if done else "primary",
+                 icon=":material/undo:" if done else ":material/check:",
+                 help=f"{r['name']}: " + ("undo today's tick" if done else "mark today as done")):
         hb.tick(r["id"], done=not done)
         st.rerun()
+
+
+def _suggestion_buttons(r):
+    s, hid = r["status"], r["id"]
+    kind = s["kind"]
+    cols = st.columns(2) if kind in ("shrink", "grow", "goal_ended", "stale_start") else None
+    if kind == "shrink":
+        if cols[0].button("Try it for a week", key=f"hb_small_{hid}"):
+            hb.start_small_week(hid)
+            _flash("Small-version week started. For the next 7 days, the small version counts as done.")
+            st.rerun()
+    elif kind == "grow":
+        with cols[0].popover("Set a bigger step"):
+            _grow_form(r, "hb_grow_pop")
+    elif kind == "goal_ended":
+        if cols[0].button("Set the next goal", key=f"hb_goal_next_{hid}"):
+            st.session_state["page"] = "Goals"
+            st.rerun()
+    elif kind == "stale_start":
+        if cols[0].button("Let it go", key=f"hb_letgo_{hid}"):
+            hb.archive(hid)
+            _flash(f"{r['name']} archived. You can bring it back from Archived habits.")
+            st.rerun()
+    if cols and kind != "stale_start":
+        if cols[1].button("Not now", key=f"hb_snooze_{hid}", type="tertiary"):
+            _flash(hb.snooze(hid))
+            st.rerun()
+
+
+def _grow_form(r, prefix):
+    with st.form(f"{prefix}_{r['id']}", border=False):
+        name = st.text_input("What's a slightly bigger version?", r["name"], max_chars=60,
+                             help="Its history and goal links stay. For example: Read 10 pages → Read 15 pages")
+        if st.form_submit_button("Save", type="primary"):
+            try:
+                hb.grow_habit(r["id"], name)
+                _flash(f"Next step set: {name.strip()}.")
+                st.rerun()
+            except ValueError as e:
+                st.warning(str(e))
 
 
 def _habit_card(r):
@@ -29,7 +85,7 @@ def _habit_card(r):
         if r["who"]:
             st.markdown(f"*{kit.md(r['who'])}*")
         if r["cue"]:
-            st.markdown(f":material/schedule: {kit.md(r['cue'])}")
+            st.markdown(f":material/schedule: When: {kit.md(r['cue'])}")
         if r["plan"]["tiny"]:
             st.markdown(f":material/bolt: Small version: {kit.md(r['plan']['tiny'])}")
         if r["plan"]["setup"]:
@@ -39,35 +95,39 @@ def _habit_card(r):
             life = f" ({g['life_goal']})" if g["life_goal"] else ""
             st.markdown(f":material/flag: Moves **{kit.md(g['title'])}**{kit.md(life)}: "
                         f"{g['value']:g} of {g['target']:g}{kit.md(unit)}")
-        st.caption(f"Done {s['reps']} time{'s' if s['reps'] != 1 else ''}"
-                   + (f" · {s['comebacks']} comeback{'s' if s['comebacks'] != 1 else ''}" if s["comebacks"] else "")
-                   + (f" · {r['per_week']} a week" if r["per_week"] else " · every day"))
+        bits = [f"Done {s['reps']} time{'s' if s['reps'] != 1 else ''}"]
+        if s["comebacks"]:
+            bits.append(f"picked back up {s['comebacks']} time{'s' if s['comebacks'] != 1 else ''}")
+        bits.append(HOW_OFTEN.get(r["per_week"] or 7, f"{r['per_week']} times a week").lower())
+        bits.append("done today" if s["done_today"] else "not yet today")
+        st.caption(" · ".join(bits))
         if r["nudge"]:
             st.info(r["nudge"], icon=":material/favorite:")
-        _tick_button(r, f"hb_tick_{r['id']}")
+            _suggestion_buttons(r)
+        _done_button(r, f"hb_tick_{r['id']}")
         with st.expander("Edit the plan"):
             _plan_form(r)
 
 
 def _plan_form(r):
     p = r["plan"]
-    others = [n for _, n in store.get_habits() if n != r["name"]]
     with st.form(f"hb_plan_{r['id']}", border=False):
-        who = st.text_input("I'm someone who…", p["who"], max_chars=hb.LIMIT, placeholder="reads every day")
+        who = st.text_input("I'm someone who…", p["who"], max_chars=hb.LIMIT, help="For example: reads every day")
         after = st.text_input("After… (something you already do)", p["after"], max_chars=hb.LIMIT,
-                              placeholder=others[0].lower() if others else "my morning coffee")
+                              help="For example: my morning coffee")
         a, b = st.columns(2)
-        at_time = a.text_input("When", p["at_time"], max_chars=hb.LIMIT, placeholder="07:30")
-        place = b.text_input("Where", p["place"], max_chars=hb.LIMIT, placeholder="kitchen table")
-        tiny = st.text_input("Two-minute version", p["tiny"], max_chars=hb.LIMIT, placeholder="read one page")
+        at_time = a.text_input("When", p["at_time"], max_chars=hb.LIMIT, help="For example: 07:30 or after lunch")
+        place = b.text_input("Where", p["place"], max_chars=hb.LIMIT, help="For example: kitchen table")
+        tiny = st.text_input("Small version (2 minutes or less)", p["tiny"], max_chars=hb.LIMIT,
+                             help="For example: read one page")
         setup = st.text_input("One change that makes it easier", p["setup"], max_chars=hb.LIMIT,
-                              placeholder="book on the pillow")
+                              help="For example: book on the pillow")
         if st.form_submit_button("Save", type="primary"):
             hb.save_plan(r["id"], who=who, after=after, at_time=at_time, place=place, tiny=tiny, setup=setup)
+            _flash("Saved.")
             st.rerun()
-    goals = [g for g in store.goals_open() if g.get("habit_id") in (None, r["id"])
-             and not g.get("category_id") and not g.get("milestone")]
-    free = [g for g in goals if g.get("habit_id") is None]
+    free = [g for g in store.goals_open() if g.get("habit_id") is None
+            and not g.get("category_id") and not g.get("milestone")]
     if free:
         pick = st.selectbox("Count its ticks toward a goal", [None] + [g["id"] for g in free],
                             format_func=lambda i: "Choose a goal" if i is None else next(g["title"] for g in free if g["id"] == i),
@@ -75,25 +135,55 @@ def _plan_form(r):
         if pick and st.button("Link", key=f"hb_link_{r['id']}"):
             hb.link_goal(pick, r["id"])
             st.rerun()
+    if st.button("Archive this habit", key=f"hb_archive_{r['id']}", type="tertiary", icon=":material/archive:"):
+        hb.archive(r["id"])
+        _flash(f"{r['name']} archived. It stays on your Daily Log; bring it back from Archived habits.")
+        st.rerun()
 
 
-def _new_habit():
-    with kit.card("New habit", "Start smaller than feels necessary. You can grow it once it's automatic.",
-                  stretch=False):
+def _new_habit(count):
+    with st.expander("Add a habit", icon=":material/add:", expanded=count == 0):
+        st.caption("Start smaller than feels necessary. You can grow it once it's easy.")
+        if count + 1 >= hb.MANY_HABITS:
+            st.warning(f"You have {count} habits. Lots at once makes each one harder. Add anyway, or make one "
+                       "of them smaller first.", icon=":material/info:")
         with st.form("hb_new", border=False, clear_on_submit=True):
-            name = st.text_input("Habit", max_chars=60, placeholder="Read 10 pages")
-            who = st.text_input("I'm someone who…", max_chars=hb.LIMIT, placeholder="reads every day")
+            name = st.text_input("Habit", max_chars=60, help="For example: Read 10 pages")
+            tiny = st.text_input("Small version (2 minutes or less)", max_chars=hb.LIMIT,
+                                 help="For example: read one page")
+            per_week = st.radio("How often", list(HOW_OFTEN), index=2, format_func=HOW_OFTEN.get)
+            st.markdown("**Make it stick** (optional)")
+            who = st.text_input("I'm someone who…", max_chars=hb.LIMIT, help="For example: reads every day")
             after = st.text_input("After… (something you already do)", max_chars=hb.LIMIT,
-                                  placeholder="my morning coffee")
-            tiny = st.text_input("Two-minute version", max_chars=hb.LIMIT, placeholder="read one page")
-            per_week = st.select_slider("How often", [1, 2, 3, 4, 5, 6, 7], 7,
-                                        format_func=lambda n: "Every day" if n == 7 else f"{n} times a week")
+                                  help="For example: my morning coffee")
             if st.form_submit_button("Add habit", type="primary", icon=":material/add:"):
                 try:
                     hb.add_habit(name, None if per_week == 7 else per_week, who=who, after=after, tiny=tiny)
+                    _flash(f"Added {name.strip()}. Start tiny.")
                     st.rerun()
                 except ValueError as e:
                     st.warning(str(e))
+
+
+def _pause_box():
+    today = store.local_today()
+    now = hb.current_pause(today)
+    if now:
+        st.info(f"Paused until {store.fmt_day(now[1])}. Nothing counts as missed while paused.",
+                icon=":material/pause_circle:")
+        if st.button("End the pause now", key="hb_unpause"):
+            hb.end_pause(today)
+            _flash("Welcome back. Habits are on again.")
+            st.rerun()
+        return
+    with st.expander("Taking a break? Pause habits", icon=":material/pause_circle:"):
+        st.caption("For exams, illness or a holiday. No nudges, and those days never count as missed.")
+        until = st.date_input("Pause until", today + timedelta(days=7), min_value=today, format="DD/MM/YYYY",
+                              key="hb_pause_until")
+        if st.button("Pause", key="hb_pause"):
+            hb.pause(until, today)
+            _flash(f"Paused until {store.fmt_day(until)}. Nothing counts as missed while paused.")
+            st.rerun()
 
 
 def _weekly_check(rows):
@@ -102,29 +192,49 @@ def _weekly_check(rows):
                   stretch=False):
         done = hb.checks(week)
         for r in rows:
-            choice = st.segmented_control(r["name"], list(hb.CHOICES), default=done.get(r["id"]),
-                                          format_func=hb.CHOICES.get, key=f"hb_check_{r['id']}")
-            if choice and choice != done.get(r["id"]):
-                hb.set_check(r["id"], week, choice)
+            prev = done.get(r["id"])
+            choice = st.radio(r["name"], list(hb.CHOICES), index=list(hb.CHOICES).index(prev) if prev else None,
+                              format_func=hb.CHOICES.get, key=f"hb_check_{r['id']}")
+            if choice and choice != prev:
+                _flash(hb.set_check(r["id"], week, choice))
+                st.rerun()
+            if prev == "grow":
+                _grow_form(r, "hb_grow_check")
+
+
+def _archived():
+    rows = hb.overview(archived=True)
+    if not rows:
+        return
+    with st.expander(f"Archived habits ({len(rows)})", icon=":material/archive:"):
+        for r in rows:
+            a, b = st.columns([3, 1], vertical_alignment="center")
+            a.markdown(f"**{kit.md(r['name'])}** · done {r['status']['reps']} times")
+            if b.button("Bring back", key=f"hb_restore_{r['id']}"):
+                hb.archive(r["id"], False)
+                _flash(f"{r['name']} is back.")
+                st.rerun()
 
 
 def _partner():
-    with kit.card("Accountability partner", "Swap codes with a friend each week. Nothing is sent anywhere.",
-                  stretch=False):
+    with st.expander("Accountability partner (optional)", icon=":material/group:"):
         summary = hb.week_summary()
-        st.caption(f"Your last week: {summary['done']} of {summary['planned']}")
-        st.code(hb.share_code(summary), language=None)
+        if summary.get("paused"):
+            st.caption("Last week was paused, so there's nothing to share.")
+        else:
+            st.caption(f"Your friend will see: {summary['done']} of {summary['planned']} habit days last week. "
+                       "Nothing else. Codes stay on this computer until you share one.")
+            st.code(hb.share_code(summary), language=None)
         for p in hb.partners():
-            a, b = st.columns([4, 1], vertical_alignment="center")
+            a, b = st.columns([3, 1], vertical_alignment="center")
             a.markdown(f"**{kit.md(p['name'])}**: {p['done']} of {p['planned']} "
                        f"(week of {store.fmt_day(p['week_start'])})")
-            if b.button("Remove", key=f"hb_rm_{p['id']}", type="tertiary"):
+            if b.button("Remove", key=f"hb_rm_{p['id']}", help=f"Remove {p['name']}"):
                 hb.remove_partner(p["id"])
                 st.rerun()
         with st.form("hb_partner", border=False, clear_on_submit=True):
-            a, b = st.columns(2)
-            name = a.text_input("Name", max_chars=60)
-            code = b.text_input("Their code", placeholder="HB1-20261130-12-14")
+            name = st.text_input("Their name", max_chars=60)
+            code = st.text_input("Their code", help="It looks like HB1-20261130-12-14")
             if st.form_submit_button("Add"):
                 try:
                     hb.add_partner(name, code)
@@ -133,22 +243,37 @@ def _partner():
                     st.warning(str(e))
 
 
+def _settings():
+    with st.expander("Reminders", icon=":material/notifications:"):
+        on = st.toggle("Show habit reminders in Needs you on Home", hb.reminders_on(), key="hb_needs_on",
+                       help="At most one habit line, next to deadlines. Turn off if it feels like pressure.")
+        if on != hb.reminders_on():
+            hb.set_reminders(on)
+            st.rerun()
+
+
 def render_page():
     st.title("Habit builder", anchor=False)
-    st.caption("Goals say where you're going; habits get you there. Keep each one small, tie it to something "
-               "you already do, and if you miss a day, just don't miss two.")
+    st.caption(CAPTION)
+    _show_flash()
     rows = hb.overview()
+    top_a, top_b = st.columns(2, gap="medium")
+    with top_a:
+        _new_habit(len(rows))
+    with top_b:
+        _pause_box()
+    if not rows:
+        st.info("No habits yet. Add your first one above.", icon=":material/lightbulb:")
     left, right = st.columns([3, 2], gap="medium")
     with left:
-        if not rows:
-            st.info("No habits yet. Add your first on the right.", icon=":material/lightbulb:")
         for r in rows:
             _habit_card(r)
     with right:
-        _new_habit()
         if rows:
             _weekly_check(rows)
+        _archived()
         _partner()
+        _settings()
 
 
 def render_home():
@@ -157,10 +282,10 @@ def render_home():
         st.caption("No habits yet. Open Habit builder to add one.")
         return
     for r in rows:
-        a, b = st.columns([4, 1], vertical_alignment="center")
-        line = r["cue"] or r["name"]
-        a.markdown(f"{'✓ ' if r['status']['done_today'] else ''}**{kit.md(r['name'])}**  \n"
-                   f"<span style='opacity:.7;font-size:.85rem'>{kit.md(r['nudge'] or line)}</span>",
+        a, b = st.columns([3, 2], vertical_alignment="center")
+        state = "Done today" if r["status"]["done_today"] else (r["nudge"] or r["cue"] or "Not yet today")
+        a.markdown(f"**{kit.md(r['name'])}**  \n<span style='opacity:.75;font-size:.85rem'>{kit.md(state)}</span>",
                    unsafe_allow_html=True)
         with b:
-            _tick_button(r, f"hb_home_tick_{r['id']}")
+            done = r["status"]["done_today"]
+            _done_button(r, f"hb_home_tick_{r['id']}", label=f"Undo {r['name']}" if done else f"Mark {r['name']} done")
