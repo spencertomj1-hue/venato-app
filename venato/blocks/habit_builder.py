@@ -100,15 +100,15 @@ def _clean_name(text):
 
 
 def cue_line(name, plan):
-    """The habit as one sentence: 'After my morning coffee, I'll read 10 pages (at 07:30, kitchen table).'"""
-    what = _clean_name(name)
-    what = what[0].lower() + what[1:] if what else "do it"
+    """When the habit happens, as one line that works for any habit name: 'After my morning coffee: Read 10
+    pages (07:30, kitchen table).' or 'Gym: 18:00, uni gym.' or "" with no cue."""
+    what = _clean_name(name) or "It"
     where = ", ".join(x for x in (plan.get("at_time", "").strip(), plan.get("place", "").strip()) if x)
     after = _clean_name(plan.get("after", ""))
     if after:
-        return f"After {after}, I'll {what}" + (f" ({where})." if where else ".")
+        return f"After {after}: {what}" + (f" ({where})." if where else ".")
     if where:
-        return f"I'll {what}: {where}."
+        return f"{what}: {where}."
     return ""
 
 
@@ -197,6 +197,7 @@ def status(habit_id, today=None, done_dates=None):
         second = missed >= 1 and not done_today
         shrink = len(ds) > 0 and (today - ds[0]).days >= 7 and done_in_last(dates, today) <= 4
     return {"reps": len(ds), "comebacks": comebacks(dates), "done_today": done_today, "missed": missed,
+            "per_week": per_week,
             "second_miss": bool(second), "shrink": bool(shrink and not done_today),
             "grow": steady_weeks(dates, today, per_week)}
 
@@ -209,9 +210,13 @@ def _week_ticks(ds, day):
 def nudge(name, plan, st):
     """One kind line for a habit's state, or "". Never guilt: no 'failed', 'broke', 'lost'."""
     tiny = _clean_name(plan.get("tiny", ""))
+    small = f"even just {tiny[0].lower() + tiny[1:]}" if tiny else "even a small part of it"
     if st["second_miss"]:
-        return (f"One miss is normal. Today counts double: even just {tiny[0].lower() + tiny[1:]} keeps it going."
-                if tiny else "One miss is normal. Today counts double: do any small part of it.")
+        if st.get("per_week"):
+            return f"Last week was a short one, which happens. This week, {small} keeps it going."
+        if st.get("missed", 1) >= 2:
+            return f"A few days off happens. Pick it up today with {small}."
+        return f"One miss is normal. Today is the one that matters: {small} keeps it going."
     if st["shrink"]:
         return (f"It's been a hard few days for this one. Try only the small version for a week: {tiny}."
                 if tiny else "It's been a hard few days for this one. Give it a two-minute version and do just that for a week.")

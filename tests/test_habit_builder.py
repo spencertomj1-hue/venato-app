@@ -38,9 +38,9 @@ def test_add_habit_with_plan_and_sentences(hb, store):
     assert store.find_habit("Read 10 pages")[0] == hid           # it's a normal Venato habit too
     p = hb.get_plan(hid)
     assert p["tiny"] == "read one page" and p["setup"] == ""
-    assert hb.cue_line("Read 10 pages", p) == "After my morning coffee, I'll read 10 pages (07:30, kitchen table)."
+    assert hb.cue_line("Read 10 pages", p) == "After my morning coffee: Read 10 pages (07:30, kitchen table)."
     assert hb.who_line(p) == "I'm someone who reads every day."  # the start isn't doubled
-    assert hb.cue_line("Run", {"at_time": "18:00", "place": "the park"}) == "I'll run: 18:00, the park."
+    assert hb.cue_line("Gym", {"at_time": "18:00", "place": "the park"}) == "Gym: 18:00, the park."
     assert hb.cue_line("Run", {}) == ""
     with pytest.raises(ValueError):
         hb.add_habit("read 10 pages")                             # same name, any case
@@ -100,6 +100,8 @@ def test_nudges_are_kind(hb):
         for word in ("fail", "broke", "lost", "lazy", "should have", "streak"):
             assert word not in line.lower()
     assert "even just read one page" in lines[0]
+    assert "few days off" in hb.nudge("Read", plan, {"second_miss": True, "missed": 2, "shrink": False, "grow": False})
+    assert "Last week" in hb.nudge("Gym", plan, {"second_miss": True, "per_week": 3, "shrink": False, "grow": False})
     assert hb.nudge("Read", plan, {"second_miss": False, "shrink": False, "grow": False}) == ""
 
 
@@ -174,7 +176,7 @@ def test_page_add_and_show(hb):
     goto(at, "Habit builder")
     assert not at.exception, at.exception
     text = html.unescape(" ".join(m.value for m in at.markdown))
-    assert "After my morning coffee, I'll read 10 pages." in text and "read one page" in text
+    assert "After my morning coffee: Read 10 pages." in text and "read one page" in text
     at.button(key=f"hb_tick_{hid}").click().run()
     assert not at.exception, at.exception
     assert hb.overview()[0]["status"]["done_today"]
