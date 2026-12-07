@@ -308,7 +308,7 @@ def test_page_add_and_show(hb):
     goto(at, "Habit builder")
     assert not at.exception, at.exception
     text = html.unescape(" ".join(m.value for m in at.markdown))
-    assert "After my morning coffee: Read 10 pages." in text and "read one page" in text
+    assert "When: after my morning coffee" in text and "read one page" in text
     at.button(key=f"hb_tick_{hid}").click().run()   # "Mark as done"
     assert not at.exception, at.exception
     assert hb.overview()[0]["status"]["done_today"]

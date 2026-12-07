@@ -79,13 +79,24 @@ def _grow_form(r, prefix):
                 st.warning(str(e))
 
 
+def _when(plan):
+    """The cue without the habit's own name (the card's title already says it): 'after my morning coffee
+    (07:30, kitchen table)' or '18:00, uni gym'."""
+    where = ", ".join(x for x in ((plan.get("at_time") or "").strip(), (plan.get("place") or "").strip()) if x)
+    after = (plan.get("after") or "").strip().rstrip(".")
+    if after:
+        return f"after {after}" + (f" ({where})" if where else "")
+    return where
+
+
 def _habit_card(r):
     s = r["status"]
     with kit.card(r["name"], stretch=False):
         if r["who"]:
             st.markdown(f"*{kit.md(r['who'])}*")
-        if r["cue"]:
-            st.markdown(f":material/schedule: When: {kit.md(r['cue'])}")
+        when = _when(r["plan"])
+        if when:
+            st.markdown(f":material/schedule: When: {kit.md(when)}")
         if r["plan"]["tiny"]:
             st.markdown(f":material/bolt: Small version: {kit.md(r['plan']['tiny'])}")
         if r["plan"]["setup"]:
