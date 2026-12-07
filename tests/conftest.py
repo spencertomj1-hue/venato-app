@@ -12,6 +12,20 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+from venato.tools.common import _now as _REAL_NOW       # the real clock, kept before any test fakes it
+
+
+@pytest.fixture(autouse=True)
+def real_clock_after_each_test():
+    """Many tests fake the time with `tools._now = lambda: <a date in 2026>` and never put it back, so the tests
+    after them ran in the past. That only showed once the real date moved on past those dates (Dec 2026:
+    test_timetable_confirm_all_button). Put the real clock back after every test."""
+    yield
+    tools = sys.modules.get("venato.tools")
+    if tools is not None and getattr(tools, "_now", _REAL_NOW) is not _REAL_NOW:
+        tools._now = _REAL_NOW                                # the facade puts it back in every submodule too
+
+
 @pytest.fixture
 def blank_store(tmp_path, monkeypatch):
     """A brand-new install: no categories, no activity defaults (what a new database starts with)."""

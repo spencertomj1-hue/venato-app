@@ -269,6 +269,12 @@ def test_review_shows_study_by_module(store, monkeypatch):
     grades.set_week_hours_goal(mid, 4)
     week = store.week_start_of(store.local_today())
     day = week.isoformat()
+    # Monday's timetable day must have started before it can be confirmed: run the rest at Monday 12:00.
+    # (Before, this failed every Monday between midnight and the day start.)
+    from datetime import datetime, time as clock
+    noon = datetime.combine(week, clock(12, 0))
+    monkeypatch.setattr(store, "local_now", lambda: noon)
+    monkeypatch.setattr(tools, "_now", lambda: noon)
     tools.add_block(day, "actual", "09:00", "11:00", "Problem sheet", category="CHEM50001")   # the code works
     store.confirm_day(day)
     body = page()

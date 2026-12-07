@@ -243,8 +243,10 @@ def log_manual(label, minutes, day=None, start_time=None, category_id=None):
         h, m = map(int, str(start_time).split(":"))
         started = datetime(day.year, day.month, day.day, h, m)
     else:
-        started = store.local_now() - timedelta(minutes=minutes) if day == store.local_today() else \
-            datetime(day.year, day.month, day.day, 9, 0)
+        # Today: it ended just now, but never starts before midnight. Just after midnight "45 minutes" would
+        # otherwise start yesterday and drop out of today's total.
+        started = max(store.local_now() - timedelta(minutes=minutes), datetime(day.year, day.month, day.day)) \
+            if day == store.local_today() else datetime(day.year, day.month, day.day, 9, 0)
     session = _log(str(label).strip() or "Focus", "track", started, started + timedelta(minutes=minutes),
                    minutes, None, True, category_id)
     return session, _maybe_timetable(session)

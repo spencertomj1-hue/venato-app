@@ -169,3 +169,15 @@ def test_home_tile_is_a_stopwatch(focus, store, monkeypatch):
     assert not at.exception and focus.running() is None
     blocks = store.blocks_between(today.isoformat(), today.isoformat(), "actual")
     assert [(b["start"], b["end"], b["label"]) for b in blocks] == [("10:00", "10:30", "Essay")]
+
+
+def test_log_manual_just_after_midnight_stays_today(focus, store, monkeypatch):
+    """At 00:20, "45 minutes" logged for today starts at midnight, not at 23:35 yesterday (it used to drop out
+    of today's total, and the Home tile showed 0)."""
+    from datetime import datetime, timedelta
+    today = store.local_today()
+    monkeypatch.setattr(store, "local_now", lambda: datetime(today.year, today.month, today.day, 0, 20))
+    session, _ = focus.log_manual("Essay", 45, today)
+    assert session["started"][:10] == today.isoformat()
+    _, by_day = focus.totals(today - timedelta(days=1), today)
+    assert by_day.get(today.isoformat()) == 45 and not by_day.get((today - timedelta(days=1)).isoformat())
